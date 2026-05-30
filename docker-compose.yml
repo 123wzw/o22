@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  mec-server:
+    build: .
+    container_name: mec-server
+    hostname: mec-server
+    ports:
+      - "3000:3000"
+      - "8080:8080"
+      - "9090:9090"
+    environment:
+      - NODE_ENV=production
+      - MEC_ID=mec-001
+      - URLLC_ENABLED=true
+      - TSN_GATEWAY_ENABLED=true
+    volumes:
+      - ./logs:/app/logs
+    networks:
+      - 5g-core
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  sensor-simulator:
+    build:
+      context: .
+      dockerfile: Dockerfile.sensor
+    container_name: sensor-simulator
+    depends_on:
+      mec-server:
+        condition: service_healthy
+    environment:
+      - MEC_SERVER=mec-server:3000
+      - SENSOR_COUNT=1000
+      - SIMULATION_SPEED=1
+    networks:
+      - 5g-core
+    deploy:
+      replicas: 1
+
+  tsn-bridge:
+    image: alpine:latest
+    container_name: tsn-bridge
+    command: sleep infinity
+    cap_add:
+      - NET_ADMIN
+    networks:
+      - 5g-core
+      - tsn-network
+
+networks:
+  5g-core:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.0.1.0/24
+  
+  tsn-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.0.2.0/24

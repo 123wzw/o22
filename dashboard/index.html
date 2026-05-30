@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工业物联网5G协议栈 - QoS监控控制台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        @keyframes pulse-green {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
+            50% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+        }
+        @keyframes pulse-red {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+            50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+        }
+        .pulse-green { animation: pulse-green 2s infinite; }
+        .pulse-red { animation: pulse-red 1s infinite; }
+        .glass {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen">
+    <!-- Header -->
+    <header class="bg-slate-800/80 border-b border-slate-700 sticky top-0 z-50 backdrop-blur-sm">
+        <div class="max-w-7xl mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="w-10 h-10 bg-gradient-to-br from-cyan-500 to-blue-600 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">
+                            IIoT 5G 协议栈监控
+                        </h1>
+                        <p class="text-xs text-slate-400">MEC服务器 - URLLC 工业物联网</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div id="connectionStatus" class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-red-500/20 text-red-400">
+                        <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                        <span class="text-sm font-medium">未连接</span>
+                    </div>
+                    <div class="text-right">
+                        <div id="currentTime" class="text-sm font-mono text-slate-300"></div>
+                        <div id="mecId" class="text-xs text-slate-500">MEC-001</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        <!-- URLLC Compliance Status -->
+        <section class="mb-6">
+            <div class="glass rounded-2xl p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-lg font-semibold flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                        </svg>
+                        URLLC 合规状态
+                    </h2>
+                    <div id="urllcBadge" class="px-4 py-2 rounded-full text-sm font-bold bg-slate-700 text-slate-400">
+                        检测中...
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- End-to-End Latency -->
+                    <div class="bg-slate-800/50 rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-slate-400 text-sm">端到端延迟</span>
+                            <span class="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400">目标: <1ms</span>
+                        </div>
+                        <div class="flex items-end space-x-2">
+                            <span id="latencyValue" class="text-3xl font-bold text-white">--</span>
+                            <span class="text-slate-400 mb-1">ms</span>
+                        </div>
+                        <div class="mt-2 h-2 bg-slate-700 rounded-full overflow-hidden">
+                            <div id="latencyBar" class="h-full bg-gradient-to-r from-green-500 to-cyan-500 transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <div class="mt-1 text-xs text-slate-500">P99.999: <span id="latencyP99999">--</span> ms</div>
+                    </div>
+
+                    <!-- Reliability -->
+                    <div class="bg-slate-800/50 rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-slate-400 text-sm">可靠性</span>
+                            <span class="text-xs px-2 py-0.5 rounded bg-green-500/20 text-green-400">目标: 99.999%</span>
+                        </div>
+                        <div class="flex items-end space-x-2">
+                            <span id="reliabilityValue" class="text-3xl font-bold text-white">--</span>
+                            <span class="text-slate-400 mb-1">%</span>
+                        </div>
+                        <div class="mt-2 h-2 bg-slate-700 rounded-full overflow-hidden">
+                            <div id="reliabilityBar" class="h-full bg-gradient-to-r from-green-500 to-emerald-500 transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <div class="mt-1 text-xs text-slate-500">丢包率: <span id="packetLoss">--</span>%</div>
+                    </div>
+
+                    <!-- Connected Sensors -->
+                    <div class="bg-slate-800/50 rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-slate-400 text-sm">已连接传感器</span>
+                            <span class="text-xs px-2 py-0.5 rounded bg-purple-500/20 text-purple-400">目标: 1000+</span>
+                        </div>
+                        <div class="flex items-end space-x-2">
+                            <span id="sensorCount" class="text-3xl font-bold text-white">--</span>
+                            <span class="text-slate-400 mb-1">设备</span>
+                        </div>
+                        <div class="mt-2 h-2 bg-slate-700 rounded-full overflow-hidden">
+                            <div id="sensorBar" class="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-500" style="width: 0%"></div>
+                        </div>
+                        <div class="mt-1 text-xs text-slate-500">活跃会话: <span id="sessionCount">--</span></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Charts Row -->
+        <section class="mb-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Latency Chart -->
+            <div class="glass rounded-2xl p-6">
+                <h3 class="text-lg font-semibold mb-4 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+                    </svg>
+                    延迟实时监控
+                </h3>
+                <div class="h-64">
+                    <canvas id="latencyChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Throughput Chart -->
+            <div class="glass rounded-2xl p-6">
+                <h3 class="text-lg font-semibold mb-4 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    吞吐量 (Packets/s)
+                </h3>
+                <div class="h-64">
+                    <canvas id="throughputChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- Protocol Stack Stats -->
+        <section class="mb-6">
+            <div class="glass rounded-2xl p-6">
+                <h3 class="text-lg font-semibold mb-4 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
+                    </svg>
+                    协议栈统计
+                </h3>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <!-- PFCP -->
+                    <div class="bg-gradient-to-br from-blue-500/10 to-cyan-500/10 rounded-xl p-4 border border-blue-500/20">
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="font-semibold text-blue-400">PFCP (N4)</h4>
+                            <span class="text-xs bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded">用户面功能</span>
+                        </div>
+                        <div class="space-y-2 text-sm">
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">活跃会话</span>
+                                <span id="pfcpSessions" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">PDR 规则</span>
+                                <span id="pfcpPDRs" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">FAR 规则</span>
+                                <span id="pfcpFARs" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">QER 规则</span>
+                                <span id="pfcpQERs" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="border-t border-slate-700 pt-2 mt-2">
+                                <div class="flex justify-between">
+                                    <span class="text-slate-400">转发率</span>
+                                    <span id="pfcpForwardRate" class="font-mono text-green-400">--</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SRv6 -->
+                    <div class="bg-gradient-to-br from-purple-500/10 to-pink-500/10 rounded-xl p-4 border border-purple-500/20">
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="font-semibold text-purple-400">SRv6</h4>
+                            <span class="text-xs bg-purple-500/20 text-purple-400 px-2 py-0.5 rounded">段路由IPv6</span>
+                        </div>
+                        <div class="space-y-2 text-sm">
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">SID 数量</span>
+                                <span id="srv6SIDs" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">策略数量</span>
+                                <span id="srv6Policies" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">转向规则</span>
+                                <span id="srv6Steering" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">处理分段</span>
+                                <span id="srv6Segments" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="border-t border-slate-700 pt-2 mt-2">
+                                <div class="flex justify-between">
+                                    <span class="text-slate-400">封装/解封装</span>
+                                    <span id="srv6Encap" class="font-mono text-white">--</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TSN-5G -->
+                    <div class="bg-gradient-to-br from-orange-500/10 to-yellow-500/10 rounded-xl p-4 border border-orange-500/20">
+                        <div class="flex items-center justify-between mb-3">
+                            <h4 class="font-semibold text-orange-400">TSN-5G 融合</h4>
+                            <span class="text-xs bg-orange-500/20 text-orange-400 px-2 py-0.5 rounded">时间敏感网络</span>
+                        </div>
+                        <div class="space-y-2 text-sm">
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">活跃流</span>
+                                <span id="tsnStreams" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">Talker</span>
+                                <span id="tsnTalkers" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">Listener</span>
+                                <span id="tsnListeners" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">UE 绑定</span>
+                                <span id="tsnBindings" class="font-mono text-white">--</span>
+                            </div>
+                            <div class="border-t border-slate-700 pt-2 mt-2">
+                                <div class="flex justify-between">
+                                    <span class="text-slate-400">转换率</span>
+                                    <span id="tsnTransRate" class="font-mono text-green-400">--</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Sensors Table -->
+        <section class="mb-6">
+            <div class="glass rounded-2xl p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-semibold flex items-center">
+                        <svg class="w-5 h-5 mr-2 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
+                        </svg>
+                        传感器状态
+                    </h3>
+                    <div class="flex items-center space-x-2">
+                        <input type="text" id="sensorSearch" placeholder="搜索传感器..." 
+                            class="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-cyan-500 w-48">
+                        <select id="sensorTypeFilter" class="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:border-cyan-500">
+                            <option value="all">全部类型</option>
+                            <option value="temperature">温度</option>
+                            <option value="pressure">压力</option>
+                            <option value="vibration">振动</option>
+                            <option value="humidity">湿度</option>
+                            <option value="current">电流</option>
+                            <option value="voltage">电压</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="text-left text-slate-400 border-b border-slate-700">
+                                <th class="pb-3 font-medium">传感器ID</th>
+                                <th class="pb-3 font-medium">类型</th>
+                                <th class="pb-3 font-medium">位置</th>
+                                <th class="pb-3 font-medium">QoS</th>
+                                <th class="pb-3 font-medium">状态</th>
+                                <th class="pb-3 font-medium">数据量</th>
+                                <th class="pb-3 font-medium">最后更新</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sensorTable" class="divide-y divide-slate-700/50">
+                            <!-- Sensors will be populated here -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="sensorPagination" class="mt-4 flex items-center justify-between text-sm text-slate-400">
+                    <span>显示 0-0 / 0</span>
+                    <div class="flex space-x-2">
+                        <button class="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-50" disabled>上一页</button>
+                        <button class="px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-50" disabled>下一页</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Alert Log -->
+        <section class="mb-6">
+            <div class="glass rounded-2xl p-6">
+                <h3 class="text-lg font-semibold mb-4 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    告警日志
+                </h3>
+                <div id="alertLog" class="space-y-2 max-h-48 overflow-y-auto">
+                    <div class="text-sm text-slate-500 text-center py-4">暂无告警</div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-slate-800 py-4">
+        <div class="max-w-7xl mx-auto px-4 text-center text-sm text-slate-500">
+            <p>工业物联网低延迟5G通信协议栈 v1.0.0 | MEC服务器部署 | URLLC 99.999% 可靠性</p>
+        </div>
+    </footer>
+
+    <script src="app.js"></script>
+</body>
+</html>
